@@ -377,17 +377,27 @@
   #lightbox.open { display: flex; }
   #lightbox img { max-width: 96vw; max-height: 92vh; border-radius: 14px; box-shadow: 0 24px 80px rgba(0,0,0,0.8); }
 
-  /* Print / 16:9 PDF Export */
+  /* Print / 16:9 PDF Export — disable backdrop-filter & text-clip to prevent Chromium Skia PDF clipping bugs */
   @page { size: 1600px 900px; margin: 0; }
   @media print {
+    *, *::before, *::after {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      transition: none !important;
+      animation: none !important;
+    }
     html, body { width: 1600px; height: auto; overflow: visible; background: #06101B; }
     #viewport { position: static; display: block; background: none; }
-    #deck { width: 1600px; height: auto; transform: none !important; box-shadow: none; border-radius: 0; overflow: visible; }
+    #deck { width: 1600px; height: auto; min-width: 1600px; min-height: auto; transform: none !important; box-shadow: none; border-radius: 0; overflow: visible; }
     .slide {
       position: relative !important; opacity: 1 !important; pointer-events: auto !important;
       transform: none !important; page-break-after: always; break-after: page;
     }
     .slide:last-child { page-break-after: auto; break-after: auto; }
+    .glass { background: rgba(15, 31, 48, 0.92) !important; }
+    .shot-cap { background: rgba(6, 16, 27, 0.90) !important; }
+    .hero-h1 { background: none !important; -webkit-background-clip: border-box !important; -webkit-text-fill-color: #FFFFFF !important; color: #FFFFFF !important; }
+    .s-title .hl { background: none !important; -webkit-background-clip: border-box !important; -webkit-text-fill-color: #5EEAD4 !important; color: #5EEAD4 !important; }
     #hud-progress, #hud-dock, #notes-drawer, #grid-modal, #lightbox { display: none !important; }
   }
 </style>
