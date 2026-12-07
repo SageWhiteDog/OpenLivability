@@ -31,6 +31,7 @@ import {
   SpotlightLayerToggles,
   SpotlightPoiCategory,
   SpotlightRadiusMode,
+  UserApiConfig,
   ViewScale,
   WorkHub,
   ZjCityRentalData,
@@ -48,6 +49,36 @@ import {
 } from './utils/spatialEngine';
 
 const FAVORITES_STORAGE_KEY = 'openlivability_favorites_v3';
+const USER_API_STORAGE_KEY = 'openlivability_byok_v1';
+
+const DEFAULT_USER_API_CONFIG: UserApiConfig = {
+  apiKey: '',
+  baseUrl: 'https://api.deepseek.com/v1/chat/completions',
+  model: 'deepseek-chat',
+};
+
+function loadInitialUserApiConfig(): UserApiConfig {
+  try {
+    const raw = window.localStorage.getItem(USER_API_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_USER_API_CONFIG };
+    const parsed = JSON.parse(raw);
+    return {
+      apiKey: typeof parsed?.apiKey === 'string' ? parsed.apiKey : '',
+      baseUrl: typeof parsed?.baseUrl === 'string' && parsed.baseUrl.trim() ? parsed.baseUrl : DEFAULT_USER_API_CONFIG.baseUrl,
+      model: typeof parsed?.model === 'string' && parsed.model.trim() ? parsed.model : DEFAULT_USER_API_CONFIG.model,
+    };
+  } catch {
+    return { ...DEFAULT_USER_API_CONFIG };
+  }
+}
+
+function normalizeChatCompletionsUrl(raw: string): string {
+  const cleaned = (raw || DEFAULT_USER_API_CONFIG.baseUrl).trim().replace(/\/+$/, '');
+  if (!cleaned) return DEFAULT_USER_API_CONFIG.baseUrl;
+  if (/\/chat\/completions$/i.test(cleaned)) return cleaned;
+  if (/\/v1$/i.test(cleaned)) return `${cleaned}/chat/completions`;
+  return `${cleaned}/v1/chat/completions`;
+}
 
 const DEFAULT_PROVINCE_FILTERS: ProvinceFilters = {
   quiet52: true,
@@ -105,6 +136,8 @@ export default function App() {
   } | null>(null);
   const [beikeSnapshot, setBeikeSnapshot] = useState<any | null>(null);
   const [amapProxyReady, setAmapProxyReady] = useState(true);
+  const [serverAdvisorReady, setServerAdvisorReady] = useState(false);
+  const [userApiConfig, setUserApiConfig] = useState<UserApiConfig>(loadInitialUserApiConfig);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -200,6 +233,7 @@ export default function App() {
         setRentalRaw(rt);
         if (cal) setCalibratedRents(cal);
         setAmapProxyReady(Boolean(health?.amapProxyReady));
+        setServerAdvisorReady(Boolean(health?.deepseekConfigured));
         if (snap?.ready && snap.snapshot) {
           setBeikeSnapshot(snap.snapshot);
         }
@@ -813,6 +847,19 @@ export default function App() {
     });
   };
 
+  const handleSaveUserApiConfig = (cfg: UserApiConfig) => {
+    setUserApiConfig(cfg);
+    try {
+      if (cfg.apiKey.trim()) {
+        window.localStorage.setItem(USER_API_STORAGE_KEY, JSON.stringify(cfg));
+      } else {
+        window.localStorage.removeItem(USER_API_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
   const handleSendAdvisor = async (query: string) => {
     const userMsg: AdvisorMessage = { id: `u_${Date.now()}`, role: 'user', text: query };
     setMessages((prev) => [...prev, userMsg]);
@@ -820,7 +867,207 @@ export default function App() {
     setLeftTab('advisor');
     setLeftOpen(true);
 
+    // Deterministic in-browser spatial solver over the 40 public datasets (shared by BYOK LLM & offline fallback)
+    const runLocalSpatialSolver = () => {
+      if (!zjData || !rentalData) return null;
+      const q = query.trim();
+      const isProv =
+        /浙江|全省|县城|旅居|高铁|对比|康养|森林|水质/.test(q) && !/小区|租房|月租|地铁|电梯|上班|西湖/.test(q);
+      if (isProv) {
+        const allCounties = Object.values(zjData.counties);
+        const wantQuiet = /安静|静|噪声|噪音/.test(q);
+        const wantHsr = /高铁|1小时|1h/.test(q);
+        const sorted = [...allCounties]
+          .filter((co) => (!wantQuiet || co.metrics.noiseDb <= 52.5) && (!wantHsr || co.hsr.toHangzhouMin <= 65))
+          .sort((a, b) => b.scores.sojourn - a.scores.sojourn);
+        const top = (sorted.length >= 3 ? sorted : [...allCounties].sort((a, b) => b.scores.sojourn - a.scores.sojourn)).slice(0, 3);
+        const recs: AdvisorRecommendation[] = top.map((co) => ({
+          id: co.adcode,
+          kind: 'county',
+          label: `${co.cityName.replace('市', '')} · ${co.name}`,
+          cityCode: co.cityCode,
+          adcode: co.adcode,
+          lon: co.center[0],
+          lat: co.center[1],
+          score: co.scores.sojourn,
+          subtitle: `高铁${co.hsr.toHangzhouMin}min · ${co.metrics.noiseDb}dB · 结余${co.metrics.savingsRate}%`,
+        }));
+        setScale('province');
+        setSelectedCompound(null);
+        setCustomSpot(null);
+        if (recs[0]) {
+          setSelectedCountyCode(recs[0].adcode);
+          flyTo(119.86, 29.36, 6.86, 16, -3);
+        }
+        const dossier = top
+          .map(
+            (co, i) =>
+              `${i + 1}. ${co.cityName.replace('市', '')}·${co.name}（${co.verdict.headline}）：噪声 ${co.metrics.noiseDb}dB，水质 ${co.metrics.waterLabel}，森林公园 ${co.metrics.forestParks} 处，高铁至杭州 ${co.hsr.toHangzhouMin} 分钟，可支配结余率 ${co.metrics.savingsRate}%，旅居评分 ${co.scores.sojourn}。`
+          )
+          .join('\n');
+        const fallbackReply =
+          '已由免费内置空间引擎在地图上高亮推荐区县：\n\n' +
+          top
+            .map(
+              (co, i) =>
+                `**${i + 1}. ${co.cityName.replace('市', '')} · ${co.name}**（${co.verdict.headline}）\n- 实测：噪声 **${co.metrics.noiseDb} dB**，${co.metrics.waterLabel}，森林公园 **${co.metrics.forestParks}** 处，高铁至杭州约 **${co.hsr.toHangzhouMin} 分钟**。`
+            )
+            .join('\n\n') +
+          '\n\n💡 当前未配置个人大模型 Key，由浏览器本地空间引擎即时计算；点上方「配置个人 API」可接入自己的 DeepSeek / OpenAI 模型进行深度对话。';
+        return {
+          recs,
+          shortlistIds: undefined as string[] | undefined,
+          suggestedFollowUps: ['高铁到杭州 1 小时内、更安静的地方', '看杭州未来科技城4000以内电梯房', '看宁波南部商务区附近小区'],
+          dossier,
+          fallbackReply,
+          modeLabel: '浙江全省 90 区县山海选城',
+        };
+      } else {
+        const matchedCity = zjData.cities.find((c) => q.includes(c.shortName));
+        const targetCity = matchedCity?.code || activeCityCode || '330100';
+        const rentMatch = q.match(/(\d{3,4})/);
+        const maxRent = rentMatch && Number(rentMatch[1]) >= 800 && Number(rentMatch[1]) <= 9000 ? Number(rentMatch[1]) : undefined;
+        const onlyEl = /电梯|不要步梯|次新/.test(q);
+        const wantQuiet = /安静|不吵/.test(q);
+        const wantVibrant = /夜宵|外卖|吃|商场|热闹/.test(q);
+        let pool = rentalData.compounds.filter((c) => c.cityCode === targetCity);
+        if (maxRent) {
+          const sub = pool.filter((c) => c.estRent <= maxRent);
+          if (sub.length >= 3) pool = sub;
+        }
+        if (onlyEl) {
+          const sub = pool.filter((c) => inferCompoundHousingProfile(c, sampledHeightsMap[c.id]).hasElevatorLikely);
+          if (sub.length >= 3) pool = sub;
+        }
+        pool = [...pool].sort((a, b) => {
+          let sa = a.livability + (wantVibrant ? a.diningCount18 * 0.2 : 0) - (wantQuiet ? a.noiseDb * 2 : 0);
+          let sb = b.livability + (wantVibrant ? b.diningCount18 * 0.2 : 0) - (wantQuiet ? b.noiseDb * 2 : 0);
+          if (/未来科技城|阿里|余杭/.test(q)) {
+            sa += a.county.includes('余杭') ? 35 : 0;
+            sb += b.county.includes('余杭') ? 35 : 0;
+          } else if (/滨江|网易|海康/.test(q)) {
+            sa += a.county.includes('滨江') ? 35 : 0;
+            sb += b.county.includes('滨江') ? 35 : 0;
+          } else if (/西湖|黄龙/.test(q)) {
+            sa += a.county.includes('西湖') ? 35 : 0;
+            sb += b.county.includes('西湖') ? 35 : 0;
+          }
+          return sb - sa;
+        });
+        const shortlist = pool.slice(0, 10);
+        const top = shortlist.slice(0, 3);
+        setActiveCityCode(targetCity);
+        setScale('city');
+        setShortlistIdsList(shortlist.map((c) => c.id));
+        if (maxRent || onlyEl) {
+          setCityFilters((prev) => ({ ...prev, maxRent: maxRent ?? prev.maxRent, onlyElevator: onlyEl || prev.onlyElevator }));
+        }
+        if (top[0]) handleSelectCompound(top[0]);
+        const recs: AdvisorRecommendation[] = top.map((c) => ({
+          id: c.id,
+          kind: 'compound',
+          label: c.name,
+          cityCode: c.cityCode,
+          adcode: c.adcode,
+          lon: c.lon,
+          lat: c.lat,
+          score: c.livability,
+          subtitle: `${c.county} · ¥${c.estRent}/月 · ${c.nearestMallName} ${c.nearestMallKm}km`,
+        }));
+        const dossier = top
+          .map((c, i) => {
+            const prof = inferCompoundHousingProfile(c, sampledHeightsMap[c.id]);
+            return `${i + 1}. ${c.name}（${c.county}，参考整租 ¥${c.estRent}/月，${prof.elevatorBadge}）：1.8km餐饮 ${c.diningCount18} 处，近 ${c.metroName}（${c.metroKm}km），近商超 ${c.nearestMallName}（${c.nearestMallKm}km），噪声 ${c.noiseDb}dB，宜居分 ${c.livability}。`;
+          })
+          .join('\n');
+        const fallbackReply =
+          '已由免费内置空间引擎开启 3D 聚光灯并更新 10 进 2 缩圈池，重点推荐：\n\n' +
+          top
+            .map(
+              (c, i) =>
+                `**${i + 1}. ${c.name}**（${c.county} · 参考整租 ¥${c.estRent}/月）\n- 实测：1.8km 餐饮约 **${c.diningCount18} 处**，近 **${c.metroName}**（${c.metroKm}km），噪声 **${c.noiseDb} dB**。`
+            )
+            .join('\n\n') +
+          '\n\n💡 当前未配置个人大模型 Key，由浏览器本地空间引擎即时计算；点上方「配置个人 API」可接入自己的 DeepSeek / OpenAI 模型进行深度对话。';
+        return {
+          recs,
+          shortlistIds: shortlist.map((c) => c.id),
+          suggestedFollowUps: ['只看有电梯的小区', '预算3000以内', '换安静点靠公园的', '杭州西湖附近小区'],
+          dossier,
+          fallbackReply,
+          modeLabel: '浙江城市 3D 聚光灯选房',
+        };
+      }
+    };
+
     try {
+      // Priority 1: Visitor configured their own BYOK API Key (direct from browser, never hits author's key)
+      if (userApiConfig.apiKey.trim()) {
+        const local = runLocalSpatialSolver();
+        if (!local) throw new Error('空间数据尚未就绪');
+        const endpoint = normalizeChatCompletionsUrl(userApiConfig.baseUrl);
+        const modelName = userApiConfig.model.trim() || 'deepseek-chat';
+        try {
+          const llmResp = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${userApiConfig.apiKey.trim()}`,
+            },
+            body: JSON.stringify({
+              model: modelName,
+              temperature: 0.35,
+              max_tokens: 460,
+              messages: [
+                {
+                  role: 'system',
+                  content:
+                    '你是「栖居浙里 · OpenLivability」空间选城与租房买手顾问。只能依据下方提供的浙江省 40 套公共数据空间实测档案回答，严禁编造任何未给出的小区名、租金、距离或噪声数字。输出简洁友好的 Markdown 列表（260 字以内），点出每个候选最打动用户的优势与一个客观权衡点。',
+                },
+                {
+                  role: 'user',
+                  content: `场景：${local.modeLabel}\n用户需求：${query}\n\n空间引擎已锁定候选实测档案：\n${local.dossier}`,
+                },
+              ],
+            }),
+          });
+          const llmJson = await llmResp.json().catch(() => ({}));
+          if (!llmResp.ok) {
+            throw new Error(llmJson?.error?.message || `HTTP ${llmResp.status}`);
+          }
+          const content = llmJson?.choices?.[0]?.message?.content?.trim();
+          if (!content) throw new Error('模型未返回有效文本');
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `a_${Date.now()}`,
+              role: 'assistant',
+              text: content,
+              engine: `byok:${modelName}`,
+              recommendations: local.recs,
+              shortlistIds: local.shortlistIds,
+              suggestedFollowUps: local.suggestedFollowUps,
+            },
+          ]);
+        } catch (byokErr: any) {
+          const reason = byokErr?.message || '网络或 CORS 拦截';
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `a_${Date.now()}`,
+              role: 'assistant',
+              text: `⚠️ 个人 API 调用失败（${reason}），已自动回退至免费本地空间引擎并为你点亮地图：\n\n${local.fallbackReply}`,
+              engine: 'browser-spatial-engine',
+              recommendations: local.recs,
+              shortlistIds: local.shortlistIds,
+              suggestedFollowUps: local.suggestedFollowUps,
+            },
+          ]);
+        }
+        return;
+      }
+
+      // Priority 2: Local backend server /api/advisor (uses host server-side key when running locally)
       const resp = await fetch('/api/advisor', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -894,128 +1141,21 @@ export default function App() {
         },
       ]);
     } catch {
-      // Static online demo fallback: deterministic in-browser spatial engine over 40 public datasets
-      if (zjData && rentalData) {
-        const q = query.trim();
-        const isProv = /浙江|全省|县城|旅居|高铁|对比|康养|森林|水质/.test(q) && !/小区|租房|月租|地铁|电梯|上班|西湖/.test(q);
-        if (isProv) {
-          const allCounties = Object.values(zjData.counties);
-          const wantQuiet = /安静|静|噪声|噪音/.test(q);
-          const wantHsr = /高铁|1小时|1h/.test(q);
-          const sorted = [...allCounties]
-            .filter((co) => (!wantQuiet || co.metrics.noiseDb <= 52.5) && (!wantHsr || co.hsr.toHangzhouMin <= 65))
-            .sort((a, b) => b.scores.sojourn - a.scores.sojourn);
-          const top = (sorted.length >= 3 ? sorted : [...allCounties].sort((a, b) => b.scores.sojourn - a.scores.sojourn)).slice(0, 3);
-          const recs: AdvisorRecommendation[] = top.map((co) => ({
-            id: co.adcode,
-            kind: 'county',
-            label: `${co.cityName.replace('市', '')} · ${co.name}`,
-            cityCode: co.cityCode,
-            adcode: co.adcode,
-            lon: co.center[0],
-            lat: co.center[1],
-            score: co.scores.sojourn,
-            subtitle: `高铁${co.hsr.toHangzhouMin}min · ${co.metrics.noiseDb}dB · 结余${co.metrics.savingsRate}%`,
-          }));
-          setScale('province');
-          setSelectedCompound(null);
-          setCustomSpot(null);
-          if (recs[0]) {
-            setSelectedCountyCode(recs[0].adcode);
-            flyTo(119.86, 29.36, 6.86, 16, -3);
-          }
-          const replyText =
-            '已由本地空间引擎在地图上高亮推荐区县：\n\n' +
-            top
-              .map(
-                (co, i) =>
-                  `**${i + 1}. ${co.cityName.replace('市', '')} · ${co.name}**（${co.verdict.headline}）\n- 实测：噪声 **${co.metrics.noiseDb} dB**，${co.metrics.waterLabel}，森林公园 **${co.metrics.forestParks}** 处，高铁至杭州约 **${co.hsr.toHangzhouMin} 分钟**。`
-              )
-              .join('\n\n');
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `a_${Date.now()}`,
-              role: 'assistant',
-              text: replyText,
-              engine: 'browser-spatial-engine',
-              recommendations: recs,
-              suggestedFollowUps: ['高铁到杭州 1 小时内、更安静的地方', '看杭州未来科技城4000以内电梯房', '看宁波南部商务区附近小区'],
-            },
-          ]);
-        } else {
-          const matchedCity = zjData.cities.find((c) => q.includes(c.shortName));
-          const targetCity = matchedCity?.code || activeCityCode || '330100';
-          const rentMatch = q.match(/(\d{3,4})/);
-          const maxRent = rentMatch && Number(rentMatch[1]) >= 800 && Number(rentMatch[1]) <= 9000 ? Number(rentMatch[1]) : undefined;
-          const onlyEl = /电梯|不要步梯|次新/.test(q);
-          const wantQuiet = /安静|不吵/.test(q);
-          const wantVibrant = /夜宵|外卖|吃|商场|热闹/.test(q);
-          let pool = rentalData.compounds.filter((c) => c.cityCode === targetCity);
-          if (maxRent) {
-            const sub = pool.filter((c) => c.estRent <= maxRent);
-            if (sub.length >= 3) pool = sub;
-          }
-          if (onlyEl) {
-            const sub = pool.filter((c) => inferCompoundHousingProfile(c, sampledHeightsMap[c.id]).hasElevatorLikely);
-            if (sub.length >= 3) pool = sub;
-          }
-          pool = [...pool].sort((a, b) => {
-            let sa = a.livability + (wantVibrant ? a.diningCount18 * 0.2 : 0) - (wantQuiet ? a.noiseDb * 2 : 0);
-            let sb = b.livability + (wantVibrant ? b.diningCount18 * 0.2 : 0) - (wantQuiet ? b.noiseDb * 2 : 0);
-            if (/未来科技城|阿里|余杭/.test(q)) {
-              sa += a.county.includes('余杭') ? 35 : 0;
-              sb += b.county.includes('余杭') ? 35 : 0;
-            } else if (/滨江|网易|海康/.test(q)) {
-              sa += a.county.includes('滨江') ? 35 : 0;
-              sb += b.county.includes('滨江') ? 35 : 0;
-            } else if (/西湖|黄龙/.test(q)) {
-              sa += a.county.includes('西湖') ? 35 : 0;
-              sb += b.county.includes('西湖') ? 35 : 0;
-            }
-            return sb - sa;
-          });
-          const shortlist = pool.slice(0, 10);
-          const top = shortlist.slice(0, 3);
-          setActiveCityCode(targetCity);
-          setScale('city');
-          setShortlistIdsList(shortlist.map((c) => c.id));
-          if (maxRent || onlyEl) {
-            setCityFilters((prev) => ({ ...prev, maxRent: maxRent ?? prev.maxRent, onlyElevator: onlyEl || prev.onlyElevator }));
-          }
-          if (top[0]) handleSelectCompound(top[0]);
-          const recs: AdvisorRecommendation[] = top.map((c) => ({
-            id: c.id,
-            kind: 'compound',
-            label: c.name,
-            cityCode: c.cityCode,
-            adcode: c.adcode,
-            lon: c.lon,
-            lat: c.lat,
-            score: c.livability,
-            subtitle: `${c.county} · ¥${c.estRent}/月 · ${c.nearestMallName} ${c.nearestMallKm}km`,
-          }));
-          const replyText =
-            '已由纯前端空间引擎开启聚光灯并更新 10 进 2 缩圈池，重点推荐：\n\n' +
-            top
-              .map(
-                (c, i) =>
-                  `**${i + 1}. ${c.name}**（${c.county} · 参考整租 ¥${c.estRent}/月）\n- 实测：1.8km 餐饮约 **${c.diningCount18} 处**，近 **${c.metroName}**（${c.metroKm}km），噪声 **${c.noiseDb} dB**。`
-              )
-              .join('\n\n');
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `a_${Date.now()}`,
-              role: 'assistant',
-              text: replyText,
-              engine: 'browser-spatial-engine',
-              recommendations: recs,
-              shortlistIds: shortlist.map((c) => c.id),
-              suggestedFollowUps: ['只看有电梯的小区', '预算3000以内', '换安静点靠公园的', '杭州西湖附近小区'],
-            },
-          ]);
-        }
+      // Priority 3: Static public demo fallback (zero API key required)
+      const local = runLocalSpatialSolver();
+      if (local) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a_${Date.now()}`,
+            role: 'assistant',
+            text: local.fallbackReply,
+            engine: 'browser-spatial-engine',
+            recommendations: local.recs,
+            shortlistIds: local.shortlistIds,
+            suggestedFollowUps: local.suggestedFollowUps,
+          },
+        ]);
       }
     } finally {
       setAdvisorLoading(false);
@@ -1176,6 +1316,9 @@ export default function App() {
         sampledHeightsMap={sampledHeightsMap}
         messages={messages}
         advisorLoading={advisorLoading}
+        userApiConfig={userApiConfig}
+        serverAdvisorReady={serverAdvisorReady}
+        onSaveUserApiConfig={handleSaveUserApiConfig}
         onToggleOpen={setLeftOpen}
         onChangeTab={setLeftTab}
         onChangeGoal={setProvinceGoal}

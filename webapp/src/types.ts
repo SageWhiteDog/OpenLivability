@@ -471,6 +471,12 @@ export interface AdvisorMessage {
   mapAction?: AiMapAction | null;
 }
 
+export interface UserApiConfig {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+}
+
 export interface PKEntry {
   id: string;
   kind: 'county' | 'compound';

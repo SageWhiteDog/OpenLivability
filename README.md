@@ -53,7 +53,8 @@ pip install httpx
 浏览器打开：`http://127.0.0.1:8088`
 
 ### 2. （可选）配置大模型与高德实时代理密钥
-在项目根目录创建 `.env.local`（已被 `.gitignore` 忽略，切勿提交）：
+- **在线演示版（GitHub Pages）**：打开 [在线交互 Demo](https://sagewhitedog.github.io/OpenLivability/)，默认使用免费的浏览器本地空间引擎（绝不消耗作者密钥）；如需接入大模型深度对话，可直接在左侧 **「买手·缩圈」→「配置个人 API」** 中填入自己的 DeepSeek / OpenAI 兼容 Key（仅存本机浏览器 `localStorage`，直连所选模型服务商）。
+- **本地完整运行**：在项目根目录创建 `.env.local`（已被 `.gitignore` 忽略，切勿提交）：
 ```bash
 DEEPSEEK_API_KEY=your_deepseek_api_key
 AMAP_JS_KEY=your_amap_js_key

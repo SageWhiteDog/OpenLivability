@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Filter,
   Flame,
+  KeyRound,
   Layers,
   Loader2,
   MapPin,
@@ -17,6 +19,7 @@ import {
   Star,
   TrainFront,
   Trash2,
+  X,
 } from 'lucide-react';
 import { getLandmarksForCity } from '../data/cityLandmarks';
 import {
@@ -33,6 +36,7 @@ import {
   ProvinceGoal,
   RentalCompound,
   ShortlistFunnelFilters,
+  UserApiConfig,
   ViewScale,
   WorkHub,
 } from '../types';
@@ -70,6 +74,9 @@ interface LeftPanelProps {
   sampledHeightsMap: Record<string, number[]>;
   messages: AdvisorMessage[];
   advisorLoading: boolean;
+  userApiConfig: UserApiConfig;
+  serverAdvisorReady: boolean;
+  onSaveUserApiConfig: (cfg: UserApiConfig) => void;
   onToggleOpen: (open: boolean) => void;
   onChangeTab: (tab: 'filter' | 'advisor' | 'wishlist') => void;
   onChangeGoal: (g: ProvinceGoal) => void;
@@ -158,6 +165,9 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   sampledHeightsMap,
   messages,
   advisorLoading,
+  userApiConfig,
+  serverAdvisorReady,
+  onSaveUserApiConfig,
   onToggleOpen,
   onChangeTab,
   onChangeGoal,
@@ -186,6 +196,19 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   const [workQuery, setWorkQuery] = useState('');
   const [workSearchResults, setWorkSearchResults] = useState<{ name: string; address: string; lon: number; lat: number }[]>([]);
   const [workSearching, setWorkSearching] = useState(false);
+  const [apiPanelOpen, setApiPanelOpen] = useState(false);
+  const [draftApiKey, setDraftApiKey] = useState(userApiConfig.apiKey);
+  const [draftBaseUrl, setDraftBaseUrl] = useState(userApiConfig.baseUrl);
+  const [draftModel, setDraftModel] = useState(userApiConfig.model);
+  const [apiSavedToast, setApiSavedToast] = useState(false);
+
+  useEffect(() => {
+    setDraftApiKey(userApiConfig.apiKey);
+    setDraftBaseUrl(userApiConfig.baseUrl);
+    setDraftModel(userApiConfig.model);
+  }, [userApiConfig]);
+
+  const hasUserKey = Boolean(userApiConfig.apiKey.trim());
 
   const rankedCounties = useMemo(() => {
     const q = countySearch.trim();
@@ -839,6 +862,163 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
         /* TAB 2: AI ADVISOR + ZERO-BARRIER DYNAMIC SHORTLIST FUNNEL */
         <div className="flex-1 flex flex-col overflow-hidden">
           <div className="flex-1 overflow-y-auto apple-scroll px-3.5 py-3 space-y-3">
+            {/* Engine Status & BYOK (Bring Your Own API Key) Bar */}
+            <div className="bg-white/90 border border-black/8 rounded-2xl p-2.5 space-y-2 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      hasUserKey ? 'bg-[#10B981]' : serverAdvisorReady ? 'bg-[#007AFF]' : 'bg-[#F59E0B]'
+                    }`}
+                  />
+                  <span className="text-[11px] font-bold text-[#1D1D1F] truncate">
+                    {hasUserKey
+                      ? `个人 API · ${userApiConfig.model || 'deepseek-chat'}`
+                      : serverAdvisorReady
+                      ? '本机服务端 DeepSeek'
+                      : '内置免费空间引擎（免 Key）'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setApiPanelOpen((v) => !v)}
+                  className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-bold border transition-all ${
+                    apiPanelOpen || hasUserKey
+                      ? 'bg-[#007AFF]/10 text-[#0062CC] border-[#007AFF]/25'
+                      : 'bg-[#F8FAFC] text-[#3A3A3C] border-black/8 hover:bg-white'
+                  }`}
+                >
+                  <KeyRound className="w-3 h-3" />
+                  {hasUserKey ? '修改个人 API' : '配置个人 API'}
+                </button>
+              </div>
+
+              {apiPanelOpen && (
+                <div className="pt-2 border-t border-black/6 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10.5px] font-bold text-[#3A3A3C]">
+                      自带大模型 API（OpenAI 兼容格式）
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setApiPanelOpen(false)}
+                      className="text-[#8E8E93] hover:text-[#1D1D1F] p-0.5"
+                      title="收起"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Quick Provider Presets */}
+                  <div className="flex flex-wrap gap-1">
+                    {[
+                      {
+                        label: 'DeepSeek',
+                        baseUrl: 'https://api.deepseek.com/v1/chat/completions',
+                        model: 'deepseek-chat',
+                      },
+                      {
+                        label: 'OpenAI',
+                        baseUrl: 'https://api.openai.com/v1/chat/completions',
+                        model: 'gpt-4o-mini',
+                      },
+                      {
+                        label: '硅基流动',
+                        baseUrl: 'https://api.siliconflow.cn/v1/chat/completions',
+                        model: 'deepseek-ai/DeepSeek-V3',
+                      },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setDraftBaseUrl(preset.baseUrl);
+                          setDraftModel(preset.model);
+                        }}
+                        className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#334155] transition-colors"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <input
+                      type="password"
+                      value={draftApiKey}
+                      onChange={(e) => setDraftApiKey(e.target.value)}
+                      placeholder="粘贴你的 API Key（如 sk-...）"
+                      autoComplete="off"
+                      className="w-full px-2.5 py-1.5 rounded-xl bg-[#F8FAFC] border border-black/10 text-[11px] outline-none focus:border-[#007AFF] focus:bg-white"
+                    />
+                    <input
+                      type="text"
+                      value={draftBaseUrl}
+                      onChange={(e) => setDraftBaseUrl(e.target.value)}
+                      placeholder="接口地址（如 https://api.deepseek.com/v1/chat/completions）"
+                      className="w-full px-2.5 py-1.5 rounded-xl bg-[#F8FAFC] border border-black/10 text-[11px] outline-none focus:border-[#007AFF] focus:bg-white"
+                    />
+                    <input
+                      type="text"
+                      value={draftModel}
+                      onChange={(e) => setDraftModel(e.target.value)}
+                      placeholder="模型名称（如 deepseek-chat）"
+                      className="w-full px-2.5 py-1.5 rounded-xl bg-[#F8FAFC] border border-black/10 text-[11px] outline-none focus:border-[#007AFF] focus:bg-white"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSaveUserApiConfig({
+                          apiKey: draftApiKey.trim(),
+                          baseUrl: draftBaseUrl.trim() || 'https://api.deepseek.com/v1/chat/completions',
+                          model: draftModel.trim() || 'deepseek-chat',
+                        });
+                        setApiSavedToast(true);
+                        window.setTimeout(() => setApiSavedToast(false), 1800);
+                        setApiPanelOpen(false);
+                      }}
+                      className="flex-1 py-1.5 rounded-xl bg-[#007AFF] hover:bg-[#0062CC] text-white text-[11px] font-bold transition-colors flex items-center justify-center gap-1"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      保存并启用
+                    </button>
+                    {hasUserKey && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cleared = {
+                            apiKey: '',
+                            baseUrl: 'https://api.deepseek.com/v1/chat/completions',
+                            model: 'deepseek-chat',
+                          };
+                          setDraftApiKey('');
+                          setDraftBaseUrl(cleared.baseUrl);
+                          setDraftModel(cleared.model);
+                          onSaveUserApiConfig(cleared);
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-[#FEE2E2] hover:bg-[#FECACA] text-[#B91C1C] text-[11px] font-bold transition-colors"
+                      >
+                        清除
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-[10px] text-[#6E6E73] leading-relaxed">
+                    🔒 仅保存在你当前浏览器的 <code className="font-mono">localStorage</code>，由浏览器直连你选择的模型服务商，绝不经过本项目服务器；线上公开演示默认不消耗作者 Key。
+                  </p>
+                </div>
+              )}
+
+              {apiSavedToast && (
+                <div className="text-[10.5px] font-bold text-[#059669]">
+                  ✓ 已保存到本机浏览器，下次发送对话即生效
+                </div>
+              )}
+            </div>
+
             {/* Dynamic Funnel Shortlist Card */}
             <div className="bg-white/90 border border-[#10B981]/30 rounded-2xl p-2.5 space-y-2 shadow-sm">
               <div className="flex items-center justify-between">
