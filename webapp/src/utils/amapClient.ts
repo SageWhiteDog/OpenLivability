@@ -79,10 +79,10 @@ async function readCache<T>(key: string): Promise<T | null> {
     const r = await fetch(`/api/amap/cache?key=${encodeURIComponent(key)}`);
     if (r.ok) {
       const j = await r.json();
-      if (j.hit) return j.data as T;
+      return j.hit ? (j.data as T) : null;
     }
   } catch {
-    // Fall through to static bundled cache
+    // Fall through to static bundled cache when running without backend
   }
   try {
     const sc = await loadStaticAmapCache();

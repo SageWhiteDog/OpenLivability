@@ -23,7 +23,7 @@ import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
+from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urlparse
 
 import httpx
 
@@ -1049,8 +1049,9 @@ class AppHandler(SimpleHTTPRequestHandler):
         if parsed.path == "/api/beike/status":
             return self._send_json(BEIKE_CLIENT.status(len(STORE.all_compounds)))
 
-        rel = parsed.path.lstrip("/") or "index.html"
-        if ".." in rel.split("/") or rel.startswith("/"):
+        decoded_path = unquote(parsed.path)
+        rel = decoded_path.lstrip("/") or "index.html"
+        if ".." in rel.replace("\\", "/").split("/") or rel.startswith("/"):
             self.send_error(403, "Forbidden")
             return
         dist_real = os.path.realpath(DIST_DIR)
