@@ -1,0 +1,232 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #f5f4f0;
+  color: #1d1d1f;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.apple-glass {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.10), 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.apple-glass-pill {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(0, 0, 0, 0.09);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.13);
+}
+
+.apple-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.apple-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.apple-scroll::-webkit-scrollbar-thumb {
+  background: rgba(60, 60, 67, 0.18);
+  border-radius: 999px;
+}
+.apple-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(60, 60, 67, 0.30);
+}
+
+/* MapLibre Glass Capsule Markers */
+.ol-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.93);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid rgba(0, 0, 0, 0.09);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+  font-size: 12px;
+  font-weight: 700;
+  color: #1d1d1f;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ol-marker:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+}
+
+.ol-marker.hero-green {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1.5px solid #248a3d;
+  color: #14532d;
+}
+
+.ol-marker.hero-amber {
+  background: #ff9500;
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
+  box-shadow: 0 8px 22px rgba(255, 149, 0, 0.36);
+}
+
+.ol-marker.hero-mall {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1.5px solid #af52de;
+  color: #6b21a8;
+  box-shadow: 0 6px 18px rgba(175, 82, 222, 0.22);
+}
+
+.ol-marker.hero-mall .sub {
+  color: #7e22ce;
+}
+
+.ol-marker.hub-blue {
+  background: #007aff;
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(0, 122, 255, 0.32);
+}
+
+.ol-marker.ring-tag {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(0, 122, 255, 0.28);
+  color: #0066d6;
+  font-size: 11px;
+  padding: 3px 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  pointer-events: none;
+}
+
+.ol-marker .sub {
+  font-weight: 600;
+  color: #515154;
+  font-size: 11px;
+}
+
+.ol-marker.hero-amber .sub,
+.ol-marker.hub-blue .sub {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* v3 Viewport Price & Elevator Capsule */
+.ol-price-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1.5px solid rgba(0, 122, 255, 0.32);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+  font-size: 11px;
+  font-weight: 800;
+  color: #0062cc;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ol-price-pill:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 8px 18px rgba(0, 122, 255, 0.22);
+  z-index: 40;
+}
+
+.ol-price-pill .tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: #48484a;
+}
+
+.ol-price-pill.is-top {
+  border-color: #10b981;
+  color: #065f46;
+}
+
+.ol-price-pill.is-fav {
+  background: #fffbeb;
+  border-color: #f59e0b;
+  color: #b45309;
+}
+
+.ol-price-pill.over-budget {
+  opacity: 0.45;
+  border-color: rgba(148, 163, 184, 0.45);
+  color: #64748b;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+/* v3 Spotlight Real POI Store Label */
+.ol-store-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(255, 107, 53, 0.42);
+  box-shadow: 0 5px 14px rgba(15, 23, 42, 0.16);
+  font-size: 11px;
+  font-weight: 700;
+  color: #1d1d1f;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ol-store-pill.is-selected {
+  background: #ff6b35;
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
+.ol-store-pill .dist {
+  font-size: 10px;
+  color: #6e6e73;
+  font-weight: 600;
+}
+
+.ol-store-pill.is-selected .dist {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* v3 City Landmark Pill */
+.ol-landmark-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(240, 253, 244, 0.94);
+  border: 1.5px solid rgba(36, 138, 61, 0.35);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+  font-size: 11px;
+  font-weight: 700;
+  color: #14532d;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.maplibregl-ctrl-attrib,
+.maplibregl-ctrl-logo {
+  display: none !important;
+}

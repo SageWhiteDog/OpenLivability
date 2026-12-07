@@ -1,0 +1,70 @@
+# Secrets & local environment (NEVER COMMIT)
+.env
+.env.*
+api_keys*
+.workbuddy/
+beike-assistant/
+
+# OS & Python & Node caches
+.DS_Store
+__pycache__/
+*.pyc
+webapp/node_modules/
+
+# Raw large datasets & local scratch caches (keep compiled WGS-84 JSON & pre-warmed cache)
+data/*.csv
+data/*.zip
+data/beike_capture/
+data/beike_snapshot_cache.json
+tables_catalog_fields.csv
+数据集全景视图-*.csv
+受限开放数据筛选.html
+第五元素赛制与流程.pdf
+
+# Internal draft docs & legacy 3D experiment assets
+docs/
+交接文档_*.md
+文明浙里_*.md
+杭州3D地图*.md
+pipeline/cache_*/
+pipeline/blender_v2/
+pipeline/geo/
+pipeline/bake_glb_colors_and_normals.py
+pipeline/build_data.py
+pipeline/build_hz_3d_world.py
+pipeline/colab_worker_hunyuan3d.py
+pipeline/extract_hd2d_sprites.py
+pipeline/landmarks_hz.py
+pipeline/ofm_extractor.py
+pipeline/recolor_upright_glbs.py
+pipeline/run_colab_*.py
+pipeline/run_warm_colab_3d.py
+scripts/build_world_and_hz_zones.py
+scripts/capture_*.py
+scripts/gen_direction_images.py
+scripts/verify_openlivability.py
+scripts/verify_spotlight_11cities.py
+
+# Legacy public experiment assets (keep compiled runtime data & worker)
+webapp/public/_apple_shots/
+webapp/public/_compare_shots/
+webapp/public/_direction_shots/
+webapp/public/models/
+webapp/public/sprites/
+webapp/public/maps/
+webapp/public/vendor/
+webapp/public/*.html
+webapp/public/data/almanac.json
+webapp/public/data/china_world_context.json
+webapp/public/data/hz_3d_world.json
+webapp/public/data/hz_hexes.json
+webapp/public/data/hz_overlay.json
+webapp/public/data/hz_water_hi.json
+webapp/public/data/hz_zones.json
+webapp/public/data/zj_counties.json
+webapp/public/data/zj_hexes.json
+
+# Keep lightweight compiled frontend bundle (index.html + assets/) so ./start.sh runs out of the box, ignore copied legacy files in dist/
+webapp/dist/*
+!webapp/dist/index.html
+!webapp/dist/assets/
