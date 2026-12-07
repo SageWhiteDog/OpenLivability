@@ -64,12 +64,29 @@ export async function ensureAmapSdk(): Promise<any | null> {
   return bootPromise;
 }
 
+let staticCachePromise: Promise<Record<string, any>> | null = null;
+function loadStaticAmapCache(): Promise<Record<string, any>> {
+  if (!staticCachePromise) {
+    staticCachePromise = fetch('./data/amap_enrichment_cache.json')
+      .then((r) => (r.ok ? r.json() : {}))
+      .catch(() => ({}));
+  }
+  return staticCachePromise;
+}
+
 async function readCache<T>(key: string): Promise<T | null> {
   try {
     const r = await fetch(`/api/amap/cache?key=${encodeURIComponent(key)}`);
-    if (!r.ok) return null;
-    const j = await r.json();
-    return j.hit ? (j.data as T) : null;
+    if (r.ok) {
+      const j = await r.json();
+      if (j.hit) return j.data as T;
+    }
+  } catch {
+    // Fall through to static bundled cache
+  }
+  try {
+    const sc = await loadStaticAmapCache();
+    return key in sc ? (sc[key] as T) : null;
   } catch {
     return null;
   }

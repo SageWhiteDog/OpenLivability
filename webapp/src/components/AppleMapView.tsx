@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 
-maplibregl.setWorkerUrl('/maplibre-gl-worker.mjs');
+maplibregl.setWorkerUrl(new URL('./maplibre-gl-worker.mjs', window.location.href).href);
 import { CityLandmark, getLandmarksForCity } from '../data/cityLandmarks';
 import { APPLE_LIGHT_STYLE } from '../styles/appleMapStyle';
 import {
